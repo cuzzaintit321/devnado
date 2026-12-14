@@ -11,6 +11,12 @@ with patch.dict(os.environ, {
     import worker
 
 class BudgetTests(unittest.TestCase):
+    def test_app_token_refresh(self):
+        from types import SimpleNamespace
+        with patch.multiple(worker, APP_ID="123", INSTALLATION_ID="456", APP_KEY="/test/key", APP_TOKEN="", APP_EXPIRES=0), patch.object(worker.subprocess,"run",return_value=SimpleNamespace(stdout=b"signature")), patch.object(worker,"api",return_value={"token":"mock-installation-token","expires_at":"2099-01-01T00:00:00Z"}) as api:
+            self.assertEqual(worker.github_token(),"mock-installation-token")
+            self.assertEqual(worker.github_token(),"mock-installation-token")
+            api.assert_called_once()
     def test_history_retention(self):
         with tempfile.TemporaryDirectory() as directory:
             with patch.object(worker,"DB",directory+"/jobs.db"):
