@@ -12,5 +12,13 @@ services:
     security_opt: [no-new-privileges:true]
     mem_limit: 512m
     pids_limit: 64
+    init: true
+    stop_grace_period: 6m
+    cpus: 1.0
+    logging:
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '3'
 volumes:
   jobs:
