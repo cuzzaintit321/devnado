@@ -30,3 +30,7 @@ Run `docker compose exec worker python backup.py /data/jobs-backup.db` to create
 ### Local dashboard
 
 Run `DB=/path/to/jobs.db python dashboard.py` on a trusted Linux host with read access to the database. Open http://127.0.0.1:8765. The dashboard is read-only, binds to loopback and has no authentication; do not expose it publicly. The `/health` endpoint reports database presence and heartbeat age, not readiness certification. The container also includes the dashboard module, but no dashboard port is published by default.
+
+### Scheduling and revision tracking
+
+Configured repositories are deduplicated and ordered by least recent attempt. Completed no-change reviews and successful draft PRs record the source revision in SQLite; subsequent cycles skip that revision. Dry-run proposals are not marked complete so a later live run can still propose changes. A new commit makes a repository eligible again. This is revision-based deduplication, not exhaustive code review.
