@@ -1,5 +1,5 @@
 import os,json,time,subprocess,tempfile,pathlib,sqlite3,urllib.request,urllib.error,urllib.parse,http.client,datetime,re,uuid,base64,signal,threading,fcntl
-DB=os.getenv('DB','/data/jobs.db'); OWNER=os.environ['GITHUB_OWNER']; TOKEN=os.environ['GITHUB_TOKEN']; KEY=os.environ['OPENAI_API_KEY']; MODEL=os.environ['AI_MODEL']; REPOS=os.environ['REPOSITORIES'].split(','); INTERVAL=int(os.getenv('INTERVAL','3600'))
+DB=os.getenv('DB','/data/jobs.db'); OWNER=os.environ['GITHUB_OWNER']; TOKEN=os.getenv('GITHUB_TOKEN',''); KEY=os.environ['OPENAI_API_KEY']; MODEL=os.environ['AI_MODEL']; REPOS=os.environ['REPOSITORIES'].split(','); INTERVAL=int(os.getenv('INTERVAL','3600'))
 MAX_DAILY_REQUESTS=int(os.getenv('MAX_DAILY_REQUESTS','10'))
 DRY_RUN=os.getenv('DRY_RUN','true').lower()!='false'
 ALLOW_PRIVATE=os.getenv('ALLOW_PRIVATE_SOURCE','false').lower()=='true'
@@ -47,9 +47,31 @@ def api(url,token,data=None):
   if isinstance(e,urllib.error.HTTPError):raise
   raise urllib.error.URLError(type(e).__name__) from e
  finally:conn.close()
+APP_ID=os.getenv('GITHUB_APP_ID','')
+INSTALLATION_ID=os.getenv('GITHUB_INSTALLATION_ID','')
+APP_KEY=os.getenv('GITHUB_APP_KEY_FILE','')
+APP_TOKEN=''
+APP_EXPIRES=0
+def b64url(value):
+ return base64.urlsafe_b64encode(value).rstrip(b'=').decode()
+def github_token():
+ global APP_TOKEN,APP_EXPIRES
+ if not APP_ID:return TOKEN
+ now=int(time.time())
+ if APP_TOKEN and now<APP_EXPIRES-120:return APP_TOKEN
+ if not APP_ID.isdigit() or not INSTALLATION_ID.isdigit() or not APP_KEY:
+  raise ValueError('Incomplete GitHub App configuration')
+ header=b64url(b'{"alg":"RS256","typ":"JWT"}')
+ claims=b64url(json.dumps({'iat':now-60,'exp':now+540,'iss':APP_ID}).encode())
+ unsigned=header+'.'+claims
+ signature=subprocess.run(['/usr/bin/openssl','dgst','-sha256','-sign',APP_KEY],input=unsigned.encode(),stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,check=True,timeout=15,env={'PATH':os.defpath}).stdout
+ result=api('https://api.github.com/app/installations/'+INSTALLATION_ID+'/access_tokens',unsigned+'.'+b64url(signature),{})
+ APP_EXPIRES=datetime.datetime.fromisoformat(result['expires_at'].replace('Z','+00:00')).timestamp()
+ APP_TOKEN=result['token']
+ return APP_TOKEN
 def gh(path,data=None):
  for attempt in range(3):
-  try:return api('https://api.github.com'+path,TOKEN,data)
+  try:return api('https://api.github.com'+path,github_token(),data)
   except urllib.error.HTTPError as e:
    if data is not None or e.code not in (429,500,502,503,504) or attempt==2:raise
    delay=e.headers.get('Retry-After','')
@@ -98,7 +120,7 @@ def work(repo):
   if len(prs)<100:break
   page+=1
  with tempfile.TemporaryDirectory() as tmp:
-  env=git_environment(tmp,TOKEN)
+  env=git_environment(tmp,github_token())
   local_env=git_environment(tmp)
   run(['git','clone','--depth','1','--branch',base,'https://github.com/'+full+'.git',tmp],env=env)
   revision=run(['git','rev-parse','HEAD'],tmp,local_env).strip()
@@ -145,12 +167,12 @@ def work(repo):
   branch='devnado/'+datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%d%H%M%S')+'-'+uuid.uuid4().hex[:8]
   run(['git','checkout','-b',branch],tmp,local_env);run(['git','add','--']+list({e['path'] for e in edits}),tmp,local_env)
   run(['git','-c','user.name=DevNado','-c','user.email=devnado@users.noreply.github.com','commit','-m','DevNado: '+summary],tmp,local_env)
-  run(['git','push','origin',branch],tmp,env)
+  run(['git','push','origin',branch],tmp,git_environment(tmp,github_token()))
   pr=gh('/repos/'+full+'/pulls',{'title':'DevNado: '+summary,'head':branch,'base':base,'draft':True,'body':'AI-generated proposal. Diff whitespace and applicable Python syntax checked. Full tests and human review required before merge.'});mark_reviewed(repo,revision);log(repo,'draft_pr',pr['html_url'])
 def discover_repos():
  repos=[]
  for page in range(1,101):
-  batch=gh('/user/repos?affiliation=owner&per_page=100&page='+str(page))
+  batch=gh('/installation/repositories?per_page=100&page='+str(page))['repositories'] if APP_ID else gh('/user/repos?affiliation=owner&per_page=100&page='+str(page))
   for item in batch:
    if item['owner']['login'].lower()!=OWNER.lower() or item.get('archived') or item.get('fork'):continue
    if item.get('private',True) and not ALLOW_PRIVATE:continue
@@ -169,6 +191,7 @@ def mark_attempt(repo):
  with sqlite3.connect(DB) as c:
   c.execute('INSERT INTO schedule VALUES (?,?) ON CONFLICT(repo) DO UPDATE SET attempted=excluded.attempted',(repo,datetime.datetime.now(datetime.timezone.utc).isoformat()))
 if __name__=='__main__':
+ if not TOKEN and not APP_ID:raise SystemExit('GitHub authentication required')
  if INTERVAL<300 or MAX_DAILY_REQUESTS<1 or not re.fullmatch(r'[A-Za-z0-9-]+',OWNER):raise SystemExit('Invalid configuration')
  signal.signal(signal.SIGTERM,shutdown)
  signal.signal(signal.SIGINT,shutdown)
