@@ -11,6 +11,11 @@ with patch.dict(os.environ, {
     import worker
 
 class BudgetTests(unittest.TestCase):
+    def test_proposal_check_states(self):
+        cases=[([], "checks_missing"), ([{"status":"completed","conclusion":"success"}],"checks_passed"), ([{"status":"in_progress","conclusion":None}],"checks_pending"), ([{"status":"completed","conclusion":"failure"}],"checks_failed"), ([{"status":"completed","conclusion":"skipped"}],"checks_missing")]
+        for checks, expected in cases:
+            with patch.object(worker,"gh",return_value={"check_runs":checks}):
+                self.assertEqual(worker.proposal_check_state("owner/repo","a"*40),expected)
     def test_app_token_refresh(self):
         from types import SimpleNamespace
         with patch.multiple(worker, APP_ID="123", INSTALLATION_ID="456", APP_KEY="/test/key", APP_TOKEN="", APP_EXPIRES=0), patch.object(worker.subprocess,"run",return_value=SimpleNamespace(stdout=b"signature")), patch.object(worker,"api",return_value={"token":"mock-installation-token","expires_at":"2099-01-01T00:00:00Z"}) as api:
