@@ -11,6 +11,12 @@ with patch.dict(os.environ, {
     import worker
 
 class BudgetTests(unittest.TestCase):
+    def test_required_check_coverage(self):
+        passed={"name":"unit","status":"completed","conclusion":"success"}
+        self.assertEqual(worker.required_check_state([passed],{"unit","security"}),"checks_missing")
+        self.assertEqual(worker.required_check_state([passed],{"unit"}),"checks_passed")
+        self.assertEqual(worker.required_check_state([dict(passed,conclusion="skipped")],{"unit"}),"checks_failed")
+        self.assertEqual(worker.required_check_state([dict(passed,status="queued")],{"unit"}),"checks_pending")
     def test_proposal_check_states(self):
         cases=[([], "checks_missing"), ([{"status":"completed","conclusion":"success"}],"checks_passed"), ([{"status":"in_progress","conclusion":None}],"checks_pending"), ([{"status":"completed","conclusion":"failure"}],"checks_failed"), ([{"status":"completed","conclusion":"skipped"}],"checks_missing")]
         for checks, expected in cases:
