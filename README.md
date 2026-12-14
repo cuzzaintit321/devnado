@@ -50,3 +50,7 @@ Create and install a GitHub App on selected repositories with Contents and Pull 
 ### Managed repository validation
 
 DevNado never runs repository-supplied commands inside its credential-bearing worker. Draft proposals require independent CI and human approval before merge. Configure required status checks and branch protection in each managed repository; use ephemeral hosted runners without deployment secrets for untrusted code. The DevNado CI pipeline also smoke-tests the packaged worker as a non-root user with networking disabled and a read-only root filesystem. This smoke test does not validate managed repository code or replace target repository CI.
+
+### Offline Python validation (operator-run)
+
+Build the trusted DevNado image with `docker build --pull -t devnado:validation .` and scan it before use. Run `sh validate.sh /path/to/sanitized-repository-snapshot` on a dedicated disposable validation host. The snapshot must exclude .git, secrets, credentials, and unrelated files. This optional runner executes standard-library unittest tests in a network-disabled, resource-limited container without worker credentials. It does not install dependencies, support arbitrary languages, or automatically gate proposals. Docker shares the host kernel; use a disposable VM for hostile code. Review test discovery and results before relying on them.
