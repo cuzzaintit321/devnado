@@ -11,6 +11,18 @@ with patch.dict(os.environ, {
     import worker
 
 class BudgetTests(unittest.TestCase):
+    def test_proposal_recovery(self):
+        pr={"head":{"ref":"devnado/test","repo":{"full_name":"example/sandbox"}},"html_url":"https://example.invalid/pr"}
+        args=("example/sandbox","sandbox","devnado/test","main","fix")
+        with patch.object(worker,"gh",side_effect=[TimeoutError(),[pr]]):
+            self.assertEqual(worker.create_proposal(*args),pr)
+        with patch.object(worker,"gh",side_effect=[TimeoutError(),[]]), patch.object(worker,"log") as log:
+            self.assertIsNone(worker.create_proposal(*args))
+            self.assertEqual(log.call_args.args[1],"proposal_recovery_required")
+        with patch.object(worker,"gh",return_value=pr) as gh:
+            self.assertEqual(worker.create_proposal(*args),pr)
+            self.assertTrue(gh.call_args.args[1]["draft"])
+
     def test_required_check_provider(self):
         check={"name":"unit","status":"completed","conclusion":"success","app":{"id":123}}
         self.assertEqual(worker.required_check_state([check],{"unit@123"}),"checks_passed")
