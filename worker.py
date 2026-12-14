@@ -210,7 +210,17 @@ def work(repo):
   branch='devnado/'+datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%d%H%M%S')+'-'+uuid.uuid4().hex[:8]
   run(['git','checkout','-b',branch],tmp,local_env);run(['git','add','--']+list({e['path'] for e in edits}),tmp,local_env)
   run(['git','-c','user.name=DevNado','-c','user.email=devnado@users.noreply.github.com','commit','-m','DevNado: '+summary],tmp,local_env)
-  run(['git','push','origin',branch],tmp,git_environment(tmp,github_token()))
+  try:run(['git','push','origin',branch],tmp,git_environment(tmp,github_token()))
+  except Exception:
+   # A network failure can occur after the remote accepted the push.
+   try:
+    remote=gh('/repos/'+full+'/git/ref/heads/'+urllib.parse.quote(branch,safe='/'))
+    local=run(['git','rev-parse','HEAD'],tmp,local_env).strip()
+    if remote['object']['sha']!=local:raise ValueError('Remote revision mismatch')
+   except Exception:
+    log(repo,'push_recovery_required','Inspect remote branch '+branch+' before retrying')
+    mark_reviewed(repo,revision)
+    return
   pr=create_proposal(full,repo,branch,base,summary)
   mark_reviewed(repo,revision)
   if pr:log(repo,'draft_pr',pr['html_url'])
