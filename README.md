@@ -66,3 +66,5 @@ After configuring `.env` and any App key mount, run `docker compose run --rm wor
 ### Worker health
 
 `docker compose ps` reports container health based on the persistent worker heartbeat. A stale or missing heartbeat marks the container unhealthy; this is a liveness signal, not proof of successful jobs or API availability. Docker Compose does not automatically restart an unhealthy but running container. Inspect `docker compose logs --tail=100 worker` before restarting. The heartbeat threshold includes the configured scheduling interval and a 30-minute processing allowance.
+
+The worker excludes common CI, deployment, infrastructure and script directories and Python startup/build hooks from AI source selection and edits. This conservative path policy is not a complete semantic security review; keep independent CI and human approval enabled.
