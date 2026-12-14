@@ -1,0 +1,11 @@
+.git
+.env
+.env.*
+*.pem
+*.key
+*.db
+*.db-*
+__pycache__
+**/__pycache__
+.venv
+assets
