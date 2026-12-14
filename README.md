@@ -70,3 +70,7 @@ After configuring `.env` and any App key mount, run `docker compose run --rm wor
 `docker compose ps` reports container health based on the persistent worker heartbeat. A stale or missing heartbeat marks the container unhealthy; this is a liveness signal, not proof of successful jobs or API availability. Docker Compose does not automatically restart an unhealthy but running container. Inspect `docker compose logs --tail=100 worker` before restarting. The heartbeat threshold includes the configured scheduling interval and a 30-minute processing allowance.
 
 The worker excludes common CI, deployment, infrastructure and script directories and Python startup/build hooks from AI source selection and edits. This conservative path policy is not a complete semantic security review; keep independent CI and human approval enabled.
+
+## Single-repository deployment acceptance
+
+Stop the scheduled worker first (`docker compose stop worker`). With a disposable repository in `REPOSITORIES`, run `docker compose run --rm worker python worker.py --once REPOSITORY` (replace REPOSITORY with its short name). This uses the configured dry-run policy, API preflight, request budget and exclusive database lock. Inspect `docker compose run --rm worker python status.py` for the actual outcome; exit zero alone does not establish that a proposal was created. For write acceptance, explicitly configure `DRY_RUN=false` on the disposable repository and verify a real draft pull request and its independent CI. Resume the scheduler with `docker compose up -d` only after acceptance.
