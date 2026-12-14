@@ -46,3 +46,7 @@ CI includes Bandit static analysis (medium/high severity and confidence) and Tri
 ### GitHub App authentication (optional)
 
 Create and install a GitHub App on selected repositories with Contents and Pull requests read/write and Metadata read permissions. Set GITHUB_APP_ID, GITHUB_INSTALLATION_ID and GITHUB_APP_KEY_FILE=/run/secrets/github-app.pem in .env. Mount the private key read-only at that path using a Compose override; ensure UID 10001 can read it. Never commit the key. Leave GITHUB_TOKEN empty in App mode. Installation tokens are cached and refreshed before expiry; discovery is limited to installed repositories and the configured owner. Live installation verification is required before relying on this mode.
+
+### Managed repository validation
+
+DevNado never runs repository-supplied commands inside its credential-bearing worker. Draft proposals require independent CI and human approval before merge. Configure required status checks and branch protection in each managed repository; use ephemeral hosted runners without deployment secrets for untrusted code. The DevNado CI pipeline also smoke-tests the packaged worker as a non-root user with networking disabled and a read-only root filesystem. This smoke test does not validate managed repository code or replace target repository CI.
