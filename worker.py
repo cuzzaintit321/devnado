@@ -135,6 +135,17 @@ def proposal_check_state(full, sha):
  if any(c.get('status')!='completed' for c in checks):return 'checks_pending'
  if not any(c.get('conclusion')=='success' for c in checks):return 'checks_missing'
  return 'checks_passed'
+def create_proposal(full,repo,branch,base,summary):
+ try:pr=gh('/repos/'+full+'/pulls',{'title':'DevNado: '+summary,'head':branch,'base':base,'draft':True,'body':'AI-generated proposal. Diff whitespace and applicable Python syntax checked. Full tests and human review required before merge.'})
+ except Exception:
+  # A failed response may follow a successful remote write. Do not delete the branch.
+  try:
+   matches=gh('/repos/'+full+'/pulls?state=all&head='+urllib.parse.quote(OWNER+':'+branch,safe=''))
+   pr=next(p for p in matches if p['head']['ref']==branch and (p['head'].get('repo') or {}).get('full_name','').lower()==full.lower())
+  except Exception:
+   log(repo,'proposal_recovery_required','Inspect remote branch '+branch+' before retrying')
+   return None
+ return pr
 def work(repo):
  if not re.fullmatch(r'[A-Za-z0-9_.-]+',repo) or repo in {'.','..'}:raise ValueError('Invalid repository')
  full=OWNER+'/'+repo; meta=gh('/repos/'+full); base=meta['default_branch']
@@ -200,17 +211,9 @@ def work(repo):
   run(['git','checkout','-b',branch],tmp,local_env);run(['git','add','--']+list({e['path'] for e in edits}),tmp,local_env)
   run(['git','-c','user.name=DevNado','-c','user.email=devnado@users.noreply.github.com','commit','-m','DevNado: '+summary],tmp,local_env)
   run(['git','push','origin',branch],tmp,git_environment(tmp,github_token()))
-  try:pr=gh('/repos/'+full+'/pulls',{'title':'DevNado: '+summary,'head':branch,'base':base,'draft':True,'body':'AI-generated proposal. Diff whitespace and applicable Python syntax checked. Full tests and human review required before merge.'})
-  except Exception:
-   # A failed response may follow a successful remote write. Do not delete the branch.
-   try:
-    matches=gh('/repos/'+full+'/pulls?state=all&head='+urllib.parse.quote(OWNER+':'+branch,safe=''))
-    pr=next(p for p in matches if p['head']['ref']==branch and (p['head'].get('repo') or {}).get('full_name','').lower()==full.lower())
-   except Exception:
-    log(repo,'proposal_recovery_required','Inspect remote branch '+branch+' before retrying')
-    mark_reviewed(repo,revision)
-    return
-  mark_reviewed(repo,revision);log(repo,'draft_pr',pr['html_url'])
+  pr=create_proposal(full,repo,branch,base,summary)
+  mark_reviewed(repo,revision)
+  if pr:log(repo,'draft_pr',pr['html_url'])
 def discover_repos():
  repos=[]
  for page in range(1,101):
