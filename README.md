@@ -14,3 +14,7 @@ This MVP does not implement a dashboard, GitHub App authentication, full tests, 
 ## Safe rollout
 
 Dry-run is enabled by default. It still sends selected source to the AI API and consumes requests, but does not push branches or create pull requests. Set `DRY_RUN=false` only after reviewing the configuration and testing on a disposable repository. Common credential patterns are excluded before model submission and checked in proposed edits; this is not comprehensive secret scanning. CI compiles Python, runs regression tests and builds the container on pushes and pull requests.
+
+## Operations
+
+Run `docker compose exec worker python status.py` for recent jobs, daily request reservations and heartbeat age. Heartbeat is updated after each complete cycle, so long-running cycles can increase its age. The worker handles SIGTERM/SIGINT and stops between repository jobs; an active network or Git operation may finish first. A database-adjacent lock prevents concurrent workers sharing the same local volume.
