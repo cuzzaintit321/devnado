@@ -11,6 +11,8 @@ def backup(source, destination):
     destination = pathlib.Path(destination).resolve()
     if source == destination or destination.exists():
         raise ValueError("Destination must be a new file")
+    if not source.is_file():
+        raise sqlite3.OperationalError("Backup source must be an existing regular file")
     fd, temp = tempfile.mkstemp(dir=destination.parent)
     os.close(fd)
     try:
