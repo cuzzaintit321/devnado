@@ -135,6 +135,9 @@ def proposal_check_state(full, sha):
  if any(c.get('status')!='completed' for c in checks):return 'checks_pending'
  if not any(c.get('conclusion')=='success' for c in checks):return 'checks_missing'
  return 'checks_passed'
+def remote_commit_matches(full,branch,local):
+ remote=gh('/repos/'+full+'/git/ref/heads/'+urllib.parse.quote(branch,safe='/'))
+ return bool(re.fullmatch(r'[a-f0-9]{40}',local)) and remote['object']['sha']==local
 def create_proposal(full,repo,branch,base,summary):
  try:pr=gh('/repos/'+full+'/pulls',{'title':'DevNado: '+summary,'head':branch,'base':base,'draft':True,'body':'AI-generated proposal. Diff whitespace and applicable Python syntax checked. Full tests and human review required before merge.'})
  except Exception:
@@ -214,9 +217,8 @@ def work(repo):
   except Exception:
    # A network failure can occur after the remote accepted the push.
    try:
-    remote=gh('/repos/'+full+'/git/ref/heads/'+urllib.parse.quote(branch,safe='/'))
     local=run(['git','rev-parse','HEAD'],tmp,local_env).strip()
-    if remote['object']['sha']!=local:raise ValueError('Remote revision mismatch')
+    if not remote_commit_matches(full,branch,local):raise ValueError('Remote revision mismatch')
    except Exception:
     log(repo,'push_recovery_required','Inspect remote branch '+branch+' before retrying')
     mark_reviewed(repo,revision)
