@@ -150,6 +150,7 @@ def work(repo):
    return
   if len(prs)<100:break
   page+=1
+  if page>100:raise RuntimeError('Pull request pagination limit reached')
  with tempfile.TemporaryDirectory() as tmp:
   env=git_environment(tmp,github_token())
   local_env=git_environment(tmp)
@@ -199,7 +200,17 @@ def work(repo):
   run(['git','checkout','-b',branch],tmp,local_env);run(['git','add','--']+list({e['path'] for e in edits}),tmp,local_env)
   run(['git','-c','user.name=DevNado','-c','user.email=devnado@users.noreply.github.com','commit','-m','DevNado: '+summary],tmp,local_env)
   run(['git','push','origin',branch],tmp,git_environment(tmp,github_token()))
-  pr=gh('/repos/'+full+'/pulls',{'title':'DevNado: '+summary,'head':branch,'base':base,'draft':True,'body':'AI-generated proposal. Diff whitespace and applicable Python syntax checked. Full tests and human review required before merge.'});mark_reviewed(repo,revision);log(repo,'draft_pr',pr['html_url'])
+  try:pr=gh('/repos/'+full+'/pulls',{'title':'DevNado: '+summary,'head':branch,'base':base,'draft':True,'body':'AI-generated proposal. Diff whitespace and applicable Python syntax checked. Full tests and human review required before merge.'})
+  except Exception:
+   # A failed response may follow a successful remote write. Do not delete the branch.
+   try:
+    matches=gh('/repos/'+full+'/pulls?state=all&head='+urllib.parse.quote(OWNER+':'+branch,safe=''))
+    pr=next(p for p in matches if p['head']['ref']==branch and (p['head'].get('repo') or {}).get('full_name','').lower()==full.lower())
+   except Exception:
+    log(repo,'proposal_recovery_required','Inspect remote branch '+branch+' before retrying')
+    mark_reviewed(repo,revision)
+    return
+  mark_reviewed(repo,revision);log(repo,'draft_pr',pr['html_url'])
 def discover_repos():
  repos=[]
  for page in range(1,101):
