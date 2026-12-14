@@ -2,6 +2,7 @@ import os,json,time,subprocess,tempfile,pathlib,sqlite3,urllib.request,datetime,
 DB=os.getenv('DB','/data/jobs.db'); OWNER=os.environ['GITHUB_OWNER']; TOKEN=os.environ['GITHUB_TOKEN']; KEY=os.environ['OPENAI_API_KEY']; MODEL=os.environ['AI_MODEL']; REPOS=os.environ['REPOSITORIES'].split(','); INTERVAL=int(os.getenv('INTERVAL','3600'))
 MAX_DAILY_REQUESTS=int(os.getenv('MAX_DAILY_REQUESTS','10'))
 DRY_RUN=os.getenv('DRY_RUN','true').lower()!='false'
+ALLOW_PRIVATE=os.getenv('ALLOW_PRIVATE_SOURCE','false').lower()=='true'
 STOP=threading.Event()
 def shutdown(signum,frame):
  STOP.set()
@@ -31,6 +32,7 @@ def work(repo):
  if not re.fullmatch(r'[A-Za-z0-9_.-]+',repo) or repo in {'.','..'}:raise ValueError('Invalid repository')
  full=OWNER+'/'+repo; meta=gh('/repos/'+full); base=meta['default_branch']
  if meta['archived'] or meta['fork']:return
+ if meta.get('private',True) and not ALLOW_PRIVATE:log(repo,'skipped','Private source requires explicit opt-in');return
  page=1
  while True:
   prs=gh('/repos/'+full+'/pulls?state=open&per_page=100&page='+str(page))
@@ -38,7 +40,7 @@ def work(repo):
   if len(prs)<100:break
   page+=1
  with tempfile.TemporaryDirectory() as tmp:
-  env=dict(os.environ,GIT_CONFIG_COUNT='1',GIT_CONFIG_KEY_0='http.https://github.com/.extraheader',GIT_CONFIG_VALUE_0='AUTHORIZATION: basic '+base64.b64encode(('x-access-token:'+TOKEN).encode()).decode(),GIT_TERMINAL_PROMPT='0')
+  env=dict(PATH=os.defpath,HOME=tmp,GIT_CONFIG_NOSYSTEM='1',GIT_CONFIG_GLOBAL='/dev/null',GIT_CONFIG_COUNT='1',GIT_CONFIG_KEY_0='http.https://github.com/.extraheader',GIT_CONFIG_VALUE_0='AUTHORIZATION: basic '+base64.b64encode(('x-access-token:'+TOKEN).encode()).decode(),GIT_TERMINAL_PROMPT='0')
   run(['git','clone','--depth','1','--branch',base,'https://github.com/'+full+'.git',tmp],env=env)
   root=pathlib.Path(tmp); files={}; total=0
   for name in run(['git','ls-files','-z'],tmp).split('\0'):
@@ -55,15 +57,20 @@ def work(repo):
   plan=json.loads(result['choices'][0]['message']['content']); edits=plan['edits']; summary=str(plan['summary'])[:180]
   if not edits:log(repo,'no_change','No confident fix');return
   if not isinstance(edits,list) or len(edits)>3:raise ValueError('Too many edits')
+  seen=set()
   for e in edits:
    name=e['path']; old=e['old']; new=e['new']
    if not all(isinstance(v,str) for v in (name,old,new)) or name not in files or not old or len(new)>8000 or name.endswith('.md'):raise ValueError('Edit outside policy')
+   if name in seen:raise ValueError('Duplicate edit path')
+   seen.add(name)
    p=root/name; content=p.read_text();
    if content.count(old)!=1:raise ValueError('Ambiguous replacement')
    updated=content.replace(old,new,1)
    if not safe_source(updated):raise ValueError('Potential credential in proposed change')
    p.write_text(updated)
   run(['git','diff','--check'],tmp)
+  stats=run(['git','diff','--numstat'],tmp).splitlines()
+  if sum(int(line.split('\t')[0])+int(line.split('\t')[1]) for line in stats)>200:raise ValueError('Patch exceeds line budget')
   if not run(['git','diff','--stat'],tmp).strip():return
   # Parse Python without executing repository code. Full CI runs on GitHub after PR creation.
   import ast
