@@ -63,6 +63,14 @@ def log(repo,status,detail):
  print(json.dumps({'repo':repo,'status':status,'detail':detail}),flush=True)
  with sqlite3.connect(DB) as c:
   c.execute('CREATE TABLE IF NOT EXISTS jobs (time TEXT, repo TEXT, status TEXT, detail TEXT)');c.execute('INSERT INTO jobs VALUES (?,?,?,?)',(datetime.datetime.now(datetime.timezone.utc).isoformat(),repo,status,detail))
+def prune_history(days=30):
+ cutoff=(datetime.datetime.now(datetime.timezone.utc)-datetime.timedelta(days=days)).isoformat()
+ with sqlite3.connect(DB) as c:
+  c.execute('CREATE TABLE IF NOT EXISTS jobs (time TEXT, repo TEXT, status TEXT, detail TEXT)')
+  c.execute('CREATE INDEX IF NOT EXISTS jobs_time_idx ON jobs(time)')
+  c.execute('DELETE FROM jobs WHERE time < ?', (cutoff,))
+  c.execute('CREATE TABLE IF NOT EXISTS budget (day TEXT PRIMARY KEY, requests INTEGER NOT NULL)')
+  c.execute('DELETE FROM budget WHERE day < ?', (cutoff[:10],))
 def base_is_current(full, base, revision):
  current=gh('/repos/'+full+'/git/ref/heads/'+urllib.parse.quote(base,safe=''))
  return current['object']['sha']==revision
@@ -169,7 +177,9 @@ if __name__=='__main__':
  except BlockingIOError:raise SystemExit('Another worker owns this database')
  while not STOP.is_set():
   pathlib.Path(DB).with_name('heartbeat').touch()
-  try:queue=scheduled_repos()
+  try:
+   prune_history()
+   queue=scheduled_repos()
   except Exception as e:
    log('scheduler','error',type(e).__name__)
    STOP.wait(INTERVAL)
