@@ -32,6 +32,23 @@ jobs:
           rm "$fixture/tests/test_example.py"
           if sh validate.sh "$fixture"; then exit 1; fi
           rm -rf "$fixture"
+      - name: Verify Compose healthcheck and offline startup
+        run: |
+          printf '%s\n' GITHUB_OWNER=example GITHUB_TOKEN=mock OPENAI_API_KEY=mock AI_MODEL=mock REPOSITORIES=sandbox > .env
+          docker compose config --quiet
+          docker compose build
+          docker compose run --rm --no-deps worker python -c "import worker; worker.preflight(); print('Local preflight passed')"
+          docker compose run --rm --no-deps worker python -c "import pathlib,worker; pathlib.Path(worker.DB).with_name('heartbeat').touch()"
+          printf '%s\n' 'services:' '  worker:' '    network_mode: none' > compose.override.yaml
+          docker compose up -d --no-build
+          trap 'docker compose down -v' EXIT
+          cid=$(docker compose ps -q worker)
+          for i in $(seq 1 30); do
+            if [ "$(docker inspect --format '{{.State.Health.Status}}' "$cid")" = healthy ]; then exit 0; fi
+            sleep 5
+          done
+          docker compose ps
+          exit 1
   security:
     runs-on: ubuntu-latest
     timeout-minutes: 15
