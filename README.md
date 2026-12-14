@@ -45,7 +45,7 @@ CI includes Bandit static analysis (medium/high severity and confidence) and Tri
 
 ### GitHub App authentication (optional)
 
-Create and install a GitHub App on selected repositories with Contents and Pull requests read/write and Metadata read permissions. Set GITHUB_APP_ID, GITHUB_INSTALLATION_ID and GITHUB_APP_KEY_FILE=/run/secrets/github-app.pem in .env. Mount the private key read-only at that path using a Compose override; ensure UID 10001 can read it. Never commit the key. Leave GITHUB_TOKEN empty in App mode. Installation tokens are cached and refreshed before expiry; discovery is limited to installed repositories and the configured owner. Live installation verification is required before relying on this mode.
+Create and install a GitHub App on selected repositories with Contents and Pull requests read/write and Metadata and Checks read permissions. Set GITHUB_APP_ID, GITHUB_INSTALLATION_ID and GITHUB_APP_KEY_FILE=/run/secrets/github-app.pem in .env. Mount the private key read-only at that path using a Compose override; ensure UID 10001 can read it. Never commit the key. Leave GITHUB_TOKEN empty in App mode. Installation tokens are cached and refreshed before expiry; discovery is limited to installed repositories and the configured owner. Live installation verification is required before relying on this mode.
 
 ### Managed repository validation
 
@@ -54,3 +54,5 @@ DevNado never runs repository-supplied commands inside its credential-bearing wo
 ### Offline Python validation (operator-run)
 
 Build the trusted DevNado image with `docker build --pull -t devnado:validation .` and scan it before use. Run `sh validate.sh /path/to/sanitized-repository-snapshot` on a dedicated disposable validation host. The snapshot must exclude .git, secrets, credentials, and unrelated files. This optional runner executes standard-library unittest tests in a network-disabled, resource-limited container without worker credentials. It does not install dependencies, support arbitrary languages, or automatically gate proposals. Docker shares the host kernel; use a disposable VM for hostile code. Review test discovery and results before relying on them.
+
+Existing DevNado proposals are polled for GitHub check-run outcomes. Missing, pending, failed and successful observed checks are logged separately. This is informational only: it does not verify required-check coverage, legacy commit statuses, or authorize merging.
