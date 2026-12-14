@@ -113,8 +113,12 @@ def work(repo):
   import ast
   for e in edits:
    if e['path'].endswith('.py'):ast.parse((root/e['path']).read_text())
+  # Never execute managed repository code inside the credential-bearing worker.
   if STOP.is_set():return
   if DRY_RUN:log(repo,'dry_run','Proposal passed local checks; no remote changes');return
+  current=gh('/repos/'+full+'/git/ref/heads/'+urllib.parse.quote(base,safe=''))
+  if current['object']['sha']!=revision:
+   log(repo,'stale','Base revision changed during review');return
   branch='devnado/'+datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%d%H%M%S')+'-'+uuid.uuid4().hex[:8]
   run(['git','checkout','-b',branch],tmp);run(['git','add','--']+list({e['path'] for e in edits}),tmp)
   run(['git','-c','user.name=DevNado','-c','user.email=devnado@users.noreply.github.com','commit','-m','DevNado: '+summary],tmp)
