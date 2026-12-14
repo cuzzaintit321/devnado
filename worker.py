@@ -1,4 +1,4 @@
-import os,json,time,subprocess,tempfile,pathlib,sqlite3,urllib.request,urllib.error,datetime,re,uuid,base64,signal,threading,fcntl
+import os,json,time,subprocess,tempfile,pathlib,sqlite3,urllib.request,urllib.error,urllib.parse,http.client,datetime,re,uuid,base64,signal,threading,fcntl
 DB=os.getenv('DB','/data/jobs.db'); OWNER=os.environ['GITHUB_OWNER']; TOKEN=os.environ['GITHUB_TOKEN']; KEY=os.environ['OPENAI_API_KEY']; MODEL=os.environ['AI_MODEL']; REPOS=os.environ['REPOSITORIES'].split(','); INTERVAL=int(os.getenv('INTERVAL','3600'))
 MAX_DAILY_REQUESTS=int(os.getenv('MAX_DAILY_REQUESTS','10'))
 DRY_RUN=os.getenv('DRY_RUN','true').lower()!='false'
@@ -29,8 +29,24 @@ def reserve_request():
   c.execute('INSERT INTO budget VALUES (?,1) ON CONFLICT(day) DO UPDATE SET requests=requests+1',(day,))
  return True
 def api(url,token,data=None):
- r=urllib.request.Request(url,data=None if data is None else json.dumps(data).encode(),headers={'Authorization':'Bearer '+token,'Content-Type':'application/json','Accept':'application/json','User-Agent':'DevNado'})
- with urllib.request.urlopen(r,timeout=120) as f:return json.load(f)
+ parsed=urllib.parse.urlsplit(url)
+ if parsed.scheme!='https' or parsed.netloc not in {'api.github.com','api.openai.com'} or parsed.fragment:
+  raise ValueError('Unapproved API endpoint')
+ target=parsed.path or '/'
+ if parsed.query:target+='?'+parsed.query
+ conn=http.client.HTTPSConnection(parsed.netloc,timeout=120)
+ try:
+  conn.request('GET' if data is None else 'POST',target,body=None if data is None else json.dumps(data).encode(),headers={'Authorization':'Bearer '+token,'Content-Type':'application/json','Accept':'application/json','User-Agent':'DevNado'})
+  response=conn.getresponse()
+  if not 200<=response.status<300:
+   raise urllib.error.HTTPError(url,response.status,response.reason,response.headers,None)
+  payload=response.read(8*1024*1024+1)
+  if len(payload)>8*1024*1024:raise ValueError('API response too large')
+  return json.loads(payload)
+ except (OSError,http.client.HTTPException) as e:
+  if isinstance(e,urllib.error.HTTPError):raise
+  raise urllib.error.URLError(type(e).__name__) from e
+ finally:conn.close()
 def gh(path,data=None):
  for attempt in range(3):
   try:return api('https://api.github.com'+path,TOKEN,data)
