@@ -11,6 +11,16 @@ with patch.dict(os.environ, {
     import worker
 
 class BudgetTests(unittest.TestCase):
+    def test_history_retention(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(worker,"DB",directory+"/jobs.db"):
+                worker.prune_history()
+                with worker.sqlite3.connect(worker.DB) as conn:
+                    conn.execute("INSERT INTO jobs VALUES (?,?,?,?)",("2000-01-01","repo","old","old"))
+                    conn.execute("INSERT INTO jobs VALUES (?,?,?,?)",("9999-01-01","repo","new","new"))
+                worker.prune_history()
+                with worker.sqlite3.connect(worker.DB) as conn:
+                    self.assertEqual(conn.execute("SELECT status FROM jobs").fetchall(),[("new",)])
     def test_checkout_path_boundary(self):
         with tempfile.TemporaryDirectory() as directory:
             base = Path(directory)
