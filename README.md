@@ -38,3 +38,7 @@ Configured repositories are deduplicated and ordered by least recent attempt. Co
 ### Automatic discovery
 
 Set `DISCOVER_REPOSITORIES=true` to discover repositories owned by the authenticated GitHub user matching `GITHUB_OWNER`. Discovery is disabled by default, skips archived repositories and forks, and respects `ALLOW_PRIVATE_SOURCE`. Explicitly configured repositories remain supported. GitHub read requests retry transient HTTP 429/5xx and network failures up to three attempts; writes are not automatically retried.
+
+### Security checks
+
+CI includes Bandit static analysis (medium/high severity and confidence) and Trivy image scanning for high/critical fixable vulnerabilities and secrets. These checks are not a comprehensive audit of managed repositories. The Docker build context excludes common local credential and database files. Review scanner results before deployment; do not treat an unverified run as a passing security gate.
