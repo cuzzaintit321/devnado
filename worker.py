@@ -66,6 +66,11 @@ def log(repo,status,detail):
 def base_is_current(full, base, revision):
  current=gh('/repos/'+full+'/git/ref/heads/'+urllib.parse.quote(base,safe=''))
  return current['object']['sha']==revision
+def git_environment(home, token=None):
+ env=dict(PATH=os.defpath,HOME=home,GIT_CONFIG_NOSYSTEM='1',GIT_CONFIG_GLOBAL='/dev/null',GIT_TERMINAL_PROMPT='0',GIT_CONFIG_COUNT='2',GIT_CONFIG_KEY_0='core.hooksPath',GIT_CONFIG_VALUE_0='/dev/null',GIT_CONFIG_KEY_1='protocol.file.allow',GIT_CONFIG_VALUE_1='never')
+ if token is not None:
+  env.update(GIT_CONFIG_COUNT='3',GIT_CONFIG_KEY_2='http.https://github.com/.extraheader',GIT_CONFIG_VALUE_2='AUTHORIZATION: basic '+base64.b64encode(('x-access-token:'+token).encode()).decode())
+ return env
 def work(repo):
  if not re.fullmatch(r'[A-Za-z0-9_.-]+',repo) or repo in {'.','..'}:raise ValueError('Invalid repository')
  full=OWNER+'/'+repo; meta=gh('/repos/'+full); base=meta['default_branch']
@@ -78,12 +83,13 @@ def work(repo):
   if len(prs)<100:break
   page+=1
  with tempfile.TemporaryDirectory() as tmp:
-  env=dict(PATH=os.defpath,HOME=tmp,GIT_CONFIG_NOSYSTEM='1',GIT_CONFIG_GLOBAL='/dev/null',GIT_CONFIG_COUNT='1',GIT_CONFIG_KEY_0='http.https://github.com/.extraheader',GIT_CONFIG_VALUE_0='AUTHORIZATION: basic '+base64.b64encode(('x-access-token:'+TOKEN).encode()).decode(),GIT_TERMINAL_PROMPT='0')
+  env=git_environment(tmp,TOKEN)
+  local_env=git_environment(tmp)
   run(['git','clone','--depth','1','--branch',base,'https://github.com/'+full+'.git',tmp],env=env)
   revision=run(['git','rev-parse','HEAD'],tmp,env).strip()
   if reviewed(repo,revision):log(repo,'unchanged','Revision already reviewed');return
   root=pathlib.Path(tmp); files={}; total=0
-  for name in run(['git','ls-files','-z'],tmp).split('\0'):
+  for name in run(['git','ls-files','-z'],tmp,local_env).split('\0'):
    p=root/name
    if not name or p.is_symlink() or not p.is_file() or p.suffix not in {'.py','.js','.ts','.go','.rs','.md'} or any(x in name.lower() for x in ('secret','credential','password','token','vendor','node_modules','private','key')):continue
    if p.stat().st_size>12000 or total+p.stat().st_size>60000:continue
@@ -108,10 +114,10 @@ def work(repo):
    updated=content.replace(old,new,1)
    if not safe_source(updated):raise ValueError('Potential credential in proposed change')
    p.write_text(updated)
-  run(['git','diff','--check'],tmp)
-  stats=run(['git','diff','--numstat'],tmp).splitlines()
+  run(['git','diff','--check'],tmp,local_env)
+  stats=run(['git','diff','--numstat'],tmp,local_env).splitlines()
   if sum(int(line.split('\t')[0])+int(line.split('\t')[1]) for line in stats)>200:raise ValueError('Patch exceeds line budget')
-  if not run(['git','diff','--stat'],tmp).strip():return
+  if not run(['git','diff','--stat'],tmp,local_env).strip():return
   # Parse Python without executing repository code. Full CI runs on GitHub after PR creation.
   import ast
   for e in edits:
@@ -122,8 +128,8 @@ def work(repo):
   if not base_is_current(full,base,revision):
    log(repo,'stale','Base revision changed during review');return
   branch='devnado/'+datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%d%H%M%S')+'-'+uuid.uuid4().hex[:8]
-  run(['git','checkout','-b',branch],tmp);run(['git','add','--']+list({e['path'] for e in edits}),tmp)
-  run(['git','-c','user.name=DevNado','-c','user.email=devnado@users.noreply.github.com','commit','-m','DevNado: '+summary],tmp)
+  run(['git','checkout','-b',branch],tmp,local_env);run(['git','add','--']+list({e['path'] for e in edits}),tmp,local_env)
+  run(['git','-c','user.name=DevNado','-c','user.email=devnado@users.noreply.github.com','commit','-m','DevNado: '+summary],tmp,local_env)
   run(['git','push','origin',branch],tmp,env)
   pr=gh('/repos/'+full+'/pulls',{'title':'DevNado: '+summary,'head':branch,'base':base,'draft':True,'body':'AI-generated proposal. Diff whitespace and applicable Python syntax checked. Full tests and human review required before merge.'});mark_reviewed(repo,revision);log(repo,'draft_pr',pr['html_url'])
 def discover_repos():
