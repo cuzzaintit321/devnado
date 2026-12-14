@@ -18,3 +18,7 @@ Dry-run is enabled by default. It still sends selected source to the AI API and 
 ## Operations
 
 Run `docker compose exec worker python status.py` for recent jobs, daily request reservations and heartbeat age. Heartbeat is updated after each complete cycle, so long-running cycles can increase its age. The worker handles SIGTERM/SIGINT and stops between repository jobs; an active network or Git operation may finish first. A database-adjacent lock prevents concurrent workers sharing the same local volume.
+
+### Source privacy and resource limits
+
+Private repositories are skipped unless `ALLOW_PRIVATE_SOURCE=true` is explicitly configured. Public repository source may still contain secrets; basic filtering is not a comprehensive guarantee. Proposals are limited to 200 changed lines and one replacement per file. The container limits CPU and rotates logs. Git subprocesses use a restricted environment.
