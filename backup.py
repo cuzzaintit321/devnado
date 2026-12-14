@@ -4,6 +4,7 @@ import os
 import pathlib
 import sqlite3
 import tempfile
+from contextlib import closing
 
 def backup(source, destination):
     source = pathlib.Path(source).resolve()
@@ -13,11 +14,18 @@ def backup(source, destination):
     fd, temp = tempfile.mkstemp(dir=destination.parent)
     os.close(fd)
     try:
-        with sqlite3.connect(source.as_uri()+"?mode=ro", uri=True) as src, sqlite3.connect(temp) as dst:
+        with closing(sqlite3.connect(source.as_uri()+"?mode=ro", uri=True)) as src, closing(sqlite3.connect(temp)) as dst:
             src.backup(dst)
             if dst.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
                 raise RuntimeError("Backup integrity check failed")
+        with open(temp, 'rb') as snapshot:
+            os.fsync(snapshot.fileno())
         os.link(temp, destination)
+        directory_fd = os.open(destination.parent, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
     finally:
         os.unlink(temp)
 
