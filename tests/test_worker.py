@@ -10,6 +10,11 @@ with patch.dict(os.environ, {
     import worker
 
 class BudgetTests(unittest.TestCase):
+    def test_discovery_filters(self):
+        def item(name, **extra):
+            return dict({"name":name,"owner":{"login":worker.OWNER},"private":False,"archived":False,"fork":False}, **extra)
+        with patch.object(worker,"ALLOW_PRIVATE",False), patch.object(worker,"gh",return_value=[item("ok"),item("private",private=True),item("fork",fork=True),item("old",archived=True),item("other",owner={"login":"different"})]):
+            self.assertEqual(worker.discover_repos(),["ok"])
     def test_reviewed_revision(self):
         with tempfile.TemporaryDirectory() as directory:
             with patch.object(worker, "DB", directory+"/jobs.db"):
