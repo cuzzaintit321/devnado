@@ -1,0 +1,33 @@
+name: Live acceptance
+on:
+  workflow_dispatch:
+    inputs:
+      repository:
+        description: Disposable repository short name owned by the configured account
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: acceptance
+    env:
+      GITHUB_OWNER: ${{ github.repository_owner }}
+      GITHUB_TOKEN: ${{ secrets.DEVNADO_ACCEPTANCE_TOKEN }}
+      OPENAI_API_KEY: ${{ secrets.DEVNADO_OPENAI_API_KEY }}
+      AI_MODEL: ${{ vars.DEVNADO_AI_MODEL }}
+      REPOSITORIES: ${{ inputs.repository }}
+      DRY_RUN: 'true'
+      MAX_DAILY_REQUESTS: '1'
+      DISCOVER_REPOSITORIES: 'false'
+      ALLOW_PRIVATE_SOURCE: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build worker
+        run: docker build --pull -t devnado:acceptance .
+      - name: Verify live dry-run
+        run: |
+          test -n "$GITHUB_TOKEN" && test -n "$OPENAI_API_KEY" && test -n "$AI_MODEL"
+          docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges --memory 512m --pids-limit 64 --tmpfs /tmp:mode=1777 --tmpfs /data:uid=10001,gid=10001,mode=0700 -e GITHUB_OWNER -e GITHUB_TOKEN -e OPENAI_API_KEY -e AI_MODEL -e REPOSITORIES -e DRY_RUN -e MAX_DAILY_REQUESTS -e DISCOVER_REPOSITORIES -e ALLOW_PRIVATE_SOURCE devnado:acceptance python worker.py --once "$REPOSITORIES"
