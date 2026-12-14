@@ -16,6 +16,13 @@ class BudgetTests(unittest.TestCase):
                 self.assertTrue(worker.reserve_request())
                 self.assertTrue(worker.reserve_request())
                 self.assertFalse(worker.reserve_request())
+    def test_private_source_skipped(self):
+        with patch.object(worker,"ALLOW_PRIVATE",False), patch.object(worker,"gh",return_value={"default_branch":"main","archived":False,"fork":False,"private":True}) as gh, patch.object(worker,"log"):
+            worker.work("sandbox")
+            gh.assert_called_once()
+    def test_credential_filter(self):
+        self.assertFalse(worker.safe_source("-----BEGIN PRIVATE KEY-----"))
+        self.assertTrue(worker.safe_source("def example(): pass"))
     def test_invalid_repository_rejected(self):
         with patch.object(worker,"gh") as gh:
             with self.assertRaises(ValueError):
