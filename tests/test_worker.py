@@ -10,6 +10,13 @@ with patch.dict(os.environ, {
     import worker
 
 class BudgetTests(unittest.TestCase):
+    def test_local_git_environment(self):
+        env = worker.git_environment("/tmp/example")
+        self.assertNotIn("OPENAI_API_KEY", env)
+        self.assertNotIn("GITHUB_TOKEN", env)
+        self.assertEqual(env["GIT_CONFIG_VALUE_0"], "/dev/null")
+        self.assertEqual(env["GIT_CONFIG_VALUE_1"], "never")
+        self.assertNotIn("GIT_CONFIG_VALUE_2", env)
     def test_stale_revision_guard(self):
         with patch.object(worker,"gh",return_value={"object":{"sha":"new"}}):
             self.assertFalse(worker.base_is_current("owner/repo","main","old"))
