@@ -26,3 +26,7 @@ Private repositories are skipped unless `ALLOW_PRIVATE_SOURCE=true` is explicitl
 ### Database backups
 
 Run `docker compose exec worker python backup.py /data/jobs-backup.db` to create a consistent, integrity-checked SQLite snapshot. The destination must not exist. Copy it off the volume using `docker compose cp worker:/data/jobs-backup.db ./jobs-backup.db`. To restore, stop the worker and replace the database with a verified backup while preserving volume permissions. Test restoration before relying on backups. Heartbeat updates occur between jobs and at cycle boundaries; structured logs are available via `docker compose logs worker`.
+
+### Local dashboard
+
+Run `DB=/path/to/jobs.db python dashboard.py` on a trusted Linux host with read access to the database. Open http://127.0.0.1:8765. The dashboard is read-only, binds to loopback and has no authentication; do not expose it publicly. The `/health` endpoint reports database presence and heartbeat age, not readiness certification. The container also includes the dashboard module, but no dashboard port is published by default.
