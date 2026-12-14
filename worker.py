@@ -108,6 +108,19 @@ def safe_checkout_path(root, name):
  except (ValueError,OSError,RuntimeError):
   return False
  return not p.is_symlink() and p.is_file() and all(not parent.is_symlink() for parent in p.parents if parent!=root and root in parent.parents)
+def proposal_check_state(full, sha):
+ if not re.fullmatch(r'[a-f0-9]{40}',sha):raise ValueError('Invalid proposal SHA')
+ checks=[]
+ for page in range(1,101):
+  batch=gh('/repos/'+full+'/commits/'+sha+'/check-runs?filter=latest&per_page=100&page='+str(page))['check_runs']
+  checks.extend(batch)
+  if len(batch)<100:break
+ else:raise RuntimeError('Check pagination limit reached')
+ if not checks:return 'checks_missing'
+ if any(c.get('status')=='completed' and c.get('conclusion') not in ('success','neutral','skipped') for c in checks):return 'checks_failed'
+ if any(c.get('status')!='completed' for c in checks):return 'checks_pending'
+ if not any(c.get('conclusion')=='success' for c in checks):return 'checks_missing'
+ return 'checks_passed'
 def work(repo):
  if not re.fullmatch(r'[A-Za-z0-9_.-]+',repo) or repo in {'.','..'}:raise ValueError('Invalid repository')
  full=OWNER+'/'+repo; meta=gh('/repos/'+full); base=meta['default_branch']
@@ -116,7 +129,11 @@ def work(repo):
  page=1
  while True:
   prs=gh('/repos/'+full+'/pulls?state=open&per_page=100&page='+str(page))
-  if any(p['head']['ref'].startswith('devnado/') for p in prs):return
+  existing=[p for p in prs if p['head']['ref'].startswith('devnado/') and (p['head'].get('repo') or {}).get('full_name','').lower()==full.lower()]
+  if existing:
+   for p in existing:
+    log(repo,proposal_check_state(full,p['head']['sha']),'Observed check runs for draft #'+str(p['number'])+'; human approval required')
+   return
   if len(prs)<100:break
   page+=1
  with tempfile.TemporaryDirectory() as tmp:
