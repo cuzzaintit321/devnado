@@ -10,3 +10,7 @@ This MVP does not implement a dashboard, GitHub App authentication, full tests, 
 ## Operational limits
 
 `MAX_DAILY_REQUESTS` defaults to 10 across all repositories per UTC day, persisted in SQLite. Failed model attempts consume a reservation. This is a request cap, not a dollar budget. `INTERVAL` must be at least 300 seconds. Use one worker replica and a dedicated disposable repository for initial validation.
+
+## Safe rollout
+
+Dry-run is enabled by default. It still sends selected source to the AI API and consumes requests, but does not push branches or create pull requests. Set `DRY_RUN=false` only after reviewing the configuration and testing on a disposable repository. Common credential patterns are excluded before model submission and checked in proposed edits; this is not comprehensive secret scanning. CI compiles Python, runs regression tests and builds the container on pushes and pull requests.
