@@ -34,3 +34,7 @@ Run `DB=/path/to/jobs.db python dashboard.py` on a trusted Linux host with read 
 ### Scheduling and revision tracking
 
 Configured repositories are deduplicated and ordered by least recent attempt. Completed no-change reviews and successful draft PRs record the source revision in SQLite; subsequent cycles skip that revision. Dry-run proposals are not marked complete so a later live run can still propose changes. A new commit makes a repository eligible again. This is revision-based deduplication, not exhaustive code review.
+
+### Automatic discovery
+
+Set `DISCOVER_REPOSITORIES=true` to discover repositories owned by the authenticated GitHub user matching `GITHUB_OWNER`. Discovery is disabled by default, skips archived repositories and forks, and respects `ALLOW_PRIVATE_SOURCE`. Explicitly configured repositories remain supported. GitHub read requests retry transient HTTP 429/5xx and network failures up to three attempts; writes are not automatically retried.
