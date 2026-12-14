@@ -42,3 +42,7 @@ Set `DISCOVER_REPOSITORIES=true` to discover repositories owned by the authentic
 ### Security checks
 
 CI includes Bandit static analysis (medium/high severity and confidence) and Trivy image scanning for high/critical fixable vulnerabilities and secrets. These checks are not a comprehensive audit of managed repositories. The Docker build context excludes common local credential and database files. Review scanner results before deployment; do not treat an unverified run as a passing security gate.
+
+### GitHub App authentication (optional)
+
+Create and install a GitHub App on selected repositories with Contents and Pull requests read/write and Metadata read permissions. Set GITHUB_APP_ID, GITHUB_INSTALLATION_ID and GITHUB_APP_KEY_FILE=/run/secrets/github-app.pem in .env. Mount the private key read-only at that path using a Compose override; ensure UID 10001 can read it. Never commit the key. Leave GITHUB_TOKEN empty in App mode. Installation tokens are cached and refreshed before expiry; discovery is limited to installed repositories and the configured owner. Live installation verification is required before relying on this mode.
