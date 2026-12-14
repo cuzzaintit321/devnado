@@ -10,6 +10,15 @@ with patch.dict(os.environ, {
     import worker
 
 class BudgetTests(unittest.TestCase):
+    def test_reviewed_revision(self):
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(worker, "DB", directory+"/jobs.db"):
+                self.assertFalse(worker.reviewed("sandbox","a"))
+                worker.mark_reviewed("sandbox","a")
+                self.assertTrue(worker.reviewed("sandbox","a"))
+                self.assertFalse(worker.reviewed("sandbox","b"))
+                worker.mark_reviewed("sandbox","b")
+                self.assertFalse(worker.reviewed("sandbox","a"))
     def test_persistent_cap(self):
         with tempfile.TemporaryDirectory() as directory:
             with patch.object(worker, "DB", directory+"/jobs.db"), patch.object(worker,"MAX_DAILY_REQUESTS",2):
