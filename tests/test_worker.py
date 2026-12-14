@@ -11,6 +11,33 @@ with patch.dict(os.environ, {
     import worker
 
 class BudgetTests(unittest.TestCase):
+    def test_complete_maintenance_cycle(self):
+        import json
+        from unittest.mock import Mock
+        revision="a"*40
+        pr={"html_url":"https://example.invalid/pr"}
+        def git(args,cwd=None,env=None):
+            if args[1]=="clone":
+                Path(args[-1],"main.py").write_text("def answer():\n return 0\n")
+            elif args[1]=="rev-parse": return revision
+            elif args[1]=="ls-files": return "main.py\0"
+            elif args[1:]==["diff","--numstat"]: return "1\t1\tmain.py"
+            elif args[1:]==["diff","--stat"]: return "main.py | 2"
+            elif args[1]=="commit" or "commit" in args:
+                self.assertIn("return 42",Path(cwd,"main.py").read_text())
+            return ""
+        def github(path,data=None):
+            if data is not None:
+                self.assertTrue(data["draft"])
+                return pr
+            if "/pulls?" in path: return []
+            return {"default_branch":"main","archived":False,"fork":False,"private":False}
+        response={"choices":[{"message":{"content":json.dumps({"summary":"Fix answer","edits":[{"path":"main.py","old":"return 0","new":"return 42"}]})}}]}
+        with tempfile.TemporaryDirectory() as tmp, patch.multiple(worker,DB=str(Path(tmp,"jobs.db")),DRY_RUN=False,OWNER="example"), patch.object(worker,"run",side_effect=git) as commands, patch.object(worker,"gh",side_effect=github), patch.object(worker,"api",return_value=response), patch.object(worker,"base_is_current",return_value=True), patch.object(worker,"github_token",return_value="mock"), patch.object(worker,"log"):
+            worker.work("sandbox")
+            self.assertTrue(worker.reviewed("sandbox",revision))
+            self.assertTrue(any(c.args[0][:2]==["git","push"] for c in commands.call_args_list))
+
     def test_protected_source_paths(self):
         for name in (".github/scripts/build.py","ci/test.py","infra/main.py","setup.py","src/conftest.py","src/private.py"):
             self.assertFalse(worker.eligible_source(name),name)
