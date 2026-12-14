@@ -63,6 +63,9 @@ def log(repo,status,detail):
  print(json.dumps({'repo':repo,'status':status,'detail':detail}),flush=True)
  with sqlite3.connect(DB) as c:
   c.execute('CREATE TABLE IF NOT EXISTS jobs (time TEXT, repo TEXT, status TEXT, detail TEXT)');c.execute('INSERT INTO jobs VALUES (?,?,?,?)',(datetime.datetime.now(datetime.timezone.utc).isoformat(),repo,status,detail))
+def base_is_current(full, base, revision):
+ current=gh('/repos/'+full+'/git/ref/heads/'+urllib.parse.quote(base,safe=''))
+ return current['object']['sha']==revision
 def work(repo):
  if not re.fullmatch(r'[A-Za-z0-9_.-]+',repo) or repo in {'.','..'}:raise ValueError('Invalid repository')
  full=OWNER+'/'+repo; meta=gh('/repos/'+full); base=meta['default_branch']
@@ -116,8 +119,7 @@ def work(repo):
   # Never execute managed repository code inside the credential-bearing worker.
   if STOP.is_set():return
   if DRY_RUN:log(repo,'dry_run','Proposal passed local checks; no remote changes');return
-  current=gh('/repos/'+full+'/git/ref/heads/'+urllib.parse.quote(base,safe=''))
-  if current['object']['sha']!=revision:
+  if not base_is_current(full,base,revision):
    log(repo,'stale','Base revision changed during review');return
   branch='devnado/'+datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%d%H%M%S')+'-'+uuid.uuid4().hex[:8]
   run(['git','checkout','-b',branch],tmp);run(['git','add','--']+list({e['path'] for e in edits}),tmp)
