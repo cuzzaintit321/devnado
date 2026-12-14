@@ -1,4 +1,4 @@
-import os,json,time,subprocess,tempfile,pathlib,sqlite3,urllib.request,datetime,re,uuid,base64,signal,threading,fcntl
+import os,json,time,subprocess,tempfile,pathlib,sqlite3,urllib.request,urllib.error,datetime,re,uuid,base64,signal,threading,fcntl
 DB=os.getenv('DB','/data/jobs.db'); OWNER=os.environ['GITHUB_OWNER']; TOKEN=os.environ['GITHUB_TOKEN']; KEY=os.environ['OPENAI_API_KEY']; MODEL=os.environ['AI_MODEL']; REPOS=os.environ['REPOSITORIES'].split(','); INTERVAL=int(os.getenv('INTERVAL','3600'))
 MAX_DAILY_REQUESTS=int(os.getenv('MAX_DAILY_REQUESTS','10'))
 DRY_RUN=os.getenv('DRY_RUN','true').lower()!='false'
@@ -31,7 +31,17 @@ def reserve_request():
 def api(url,token,data=None):
  r=urllib.request.Request(url,data=None if data is None else json.dumps(data).encode(),headers={'Authorization':'Bearer '+token,'Content-Type':'application/json','Accept':'application/json','User-Agent':'DevNado'})
  with urllib.request.urlopen(r,timeout=120) as f:return json.load(f)
-def gh(path,data=None):return api('https://api.github.com'+path,TOKEN,data)
+def gh(path,data=None):
+ for attempt in range(3):
+  try:return api('https://api.github.com'+path,TOKEN,data)
+  except urllib.error.HTTPError as e:
+   if data is not None or e.code not in (429,500,502,503,504) or attempt==2:raise
+   delay=e.headers.get('Retry-After','')
+   if STOP.wait(min(120,int(delay)) if delay.isdigit() else 2**attempt):raise
+  except urllib.error.URLError:
+   if data is not None or attempt==2:raise
+   if STOP.wait(2**attempt):raise
+
 def run(args,cwd=None,env=None):return subprocess.check_output(args,cwd=cwd,env=env,stderr=subprocess.STDOUT,text=True,timeout=300)
 def log(repo,status,detail):
  print(json.dumps({'repo':repo,'status':status,'detail':detail}),flush=True)
@@ -94,8 +104,20 @@ def work(repo):
   run(['git','-c','user.name=DevNado','-c','user.email=devnado@users.noreply.github.com','commit','-m','DevNado: '+summary],tmp)
   run(['git','push','origin',branch],tmp,env)
   pr=gh('/repos/'+full+'/pulls',{'title':'DevNado: '+summary,'head':branch,'base':base,'draft':True,'body':'AI-generated proposal. Diff whitespace and applicable Python syntax checked. Full tests and human review required before merge.'});mark_reviewed(repo,revision);log(repo,'draft_pr',pr['html_url'])
+def discover_repos():
+ repos=[]
+ for page in range(1,101):
+  batch=gh('/user/repos?affiliation=owner&per_page=100&page='+str(page))
+  for item in batch:
+   if item['owner']['login'].lower()!=OWNER.lower() or item.get('archived') or item.get('fork'):continue
+   if item.get('private',True) and not ALLOW_PRIVATE:continue
+   repos.append(item['name'])
+  if len(batch)<100:return repos
+ raise RuntimeError('Discovery page limit reached')
 def scheduled_repos():
  repos=list(dict.fromkeys(r.strip() for r in REPOS if r.strip()))
+ if os.getenv('DISCOVER_REPOSITORIES','false').lower()=='true':
+  repos=list(dict.fromkeys(repos+discover_repos()))
  with sqlite3.connect(DB) as c:
   c.execute('CREATE TABLE IF NOT EXISTS schedule (repo TEXT PRIMARY KEY, attempted TEXT NOT NULL)')
   last=dict(c.execute('SELECT repo,attempted FROM schedule'))
@@ -112,7 +134,12 @@ if __name__=='__main__':
  except BlockingIOError:raise SystemExit('Another worker owns this database')
  while not STOP.is_set():
   pathlib.Path(DB).with_name('heartbeat').touch()
-  for repo in scheduled_repos():
+  try:queue=scheduled_repos()
+  except Exception as e:
+   log('scheduler','error',type(e).__name__)
+   STOP.wait(INTERVAL)
+   continue
+  for repo in queue:
    if STOP.is_set():break
    repo=repo.strip()
    if not repo:continue
