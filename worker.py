@@ -273,7 +273,10 @@ def live_preflight():
  api('https://api.openai.com/v1/models/'+urllib.parse.quote(MODEL,safe=''),KEY)
  print('Preflight passed: database, GitHub read access, OpenAI model access',flush=True)
 if __name__=='__main__':
- if '--preflight' in __import__('sys').argv:
+ args=__import__('sys').argv[1:]
+ if args and args!=['--preflight'] and not (len(args)==2 and args[0]=='--once'):
+  raise SystemExit('Usage: worker.py [--preflight | --once REPOSITORY]')
+ if '--preflight' in args:
   try:live_preflight()
   except Exception as e:raise SystemExit('Preflight failed: '+type(e).__name__) from None
   raise SystemExit(0)
@@ -284,6 +287,16 @@ if __name__=='__main__':
  lock=open(DB+'.lock','a')
  try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
  except BlockingIOError:raise SystemExit('Another worker owns this database')
+ if args and args[0]=='--once':
+  repo=args[1]
+  if repo not in scheduled_repos():raise SystemExit('Repository not configured')
+  try:
+   live_preflight()
+   mark_attempt(repo)
+   work(repo)
+  except Exception as e:raise SystemExit('Maintenance cycle failed: '+type(e).__name__) from None
+  print('Maintenance attempt finished; inspect job status for outcome',flush=True)
+  raise SystemExit(0)
  while not STOP.is_set():
   pathlib.Path(DB).with_name('heartbeat').touch()
   try:
