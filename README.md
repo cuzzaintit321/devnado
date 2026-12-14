@@ -58,3 +58,7 @@ Build the trusted DevNado image with `docker build --pull -t devnado:validation 
 Existing DevNado proposals are polled for GitHub check-run outcomes. Missing, pending, failed and successful observed checks are logged separately. This is informational only: it does not verify required-check coverage, legacy commit statuses, or authorize merging.
 
 Set `REQUIRED_CHECKS=unit@123,security@123` to require exact check names from a specific GitHub App ID (replace 123 with the actual trusted provider ID). Bare names are supported but do not authenticate the provider. This is an informational monitoring policy, not a merge gate; enforce branch protection independently.
+
+### Deployment acceptance check
+
+After configuring `.env` and any App key mount, run `docker compose run --rm worker python worker.py --preflight`. This checks database integrity, GitHub authentication and configured repository read access, and OpenAI model access without creating branches, pull requests or model completions. A passing result does not establish write permission or end-to-end production reliability. Start in dry-run mode and inspect logs before enabling remote writes.
