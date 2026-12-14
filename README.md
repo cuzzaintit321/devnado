@@ -62,3 +62,7 @@ Set `REQUIRED_CHECKS=unit@123,security@123` to require exact check names from a 
 ### Deployment acceptance check
 
 After configuring `.env` and any App key mount, run `docker compose run --rm worker python worker.py --preflight`. This checks database integrity, GitHub authentication and configured repository read access, and OpenAI model access without creating branches, pull requests or model completions. A passing result does not establish write permission or end-to-end production reliability. Start in dry-run mode and inspect logs before enabling remote writes.
+
+### Worker health
+
+`docker compose ps` reports container health based on the persistent worker heartbeat. A stale or missing heartbeat marks the container unhealthy; this is a liveness signal, not proof of successful jobs or API availability. Docker Compose does not automatically restart an unhealthy but running container. Inspect `docker compose logs --tail=100 worker` before restarting. The heartbeat threshold includes the configured scheduling interval and a 30-minute processing allowance.
