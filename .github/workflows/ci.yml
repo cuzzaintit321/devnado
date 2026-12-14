@@ -27,7 +27,7 @@ jobs:
       - run: python -m pip install bandit==1.8.6
       - run: bandit -r worker.py status.py backup.py dashboard.py -ll -ii
       - run: docker build -t devnado:security .
-      - uses: aquasecurity/trivy-action@0.33.1
+      - uses: aquasecurity/trivy-action@475ab18123c21804f6ef7a5d0f5c80d7f136cc78
         with:
           image-ref: devnado:security
           format: table
