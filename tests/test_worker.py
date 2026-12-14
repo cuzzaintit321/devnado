@@ -11,6 +11,11 @@ with patch.dict(os.environ, {
     import worker
 
 class BudgetTests(unittest.TestCase):
+    def test_protected_source_paths(self):
+        for name in (".github/scripts/build.py","ci/test.py","infra/main.py","setup.py","src/conftest.py","src/private.py"):
+            self.assertFalse(worker.eligible_source(name),name)
+        self.assertTrue(worker.eligible_source("src/main.py"))
+
     def test_remote_commit_reconciliation(self):
         with patch.object(worker,"gh",return_value={"object":{"sha":"a"*40}}):
             self.assertTrue(worker.remote_commit_matches("example/sandbox","devnado/test","a"*40))
