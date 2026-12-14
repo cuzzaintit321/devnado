@@ -22,3 +22,7 @@ Run `docker compose exec worker python status.py` for recent jobs, daily request
 ### Source privacy and resource limits
 
 Private repositories are skipped unless `ALLOW_PRIVATE_SOURCE=true` is explicitly configured. Public repository source may still contain secrets; basic filtering is not a comprehensive guarantee. Proposals are limited to 200 changed lines and one replacement per file. The container limits CPU and rotates logs. Git subprocesses use a restricted environment.
+
+### Database backups
+
+Run `docker compose exec worker python backup.py /data/jobs-backup.db` to create a consistent, integrity-checked SQLite snapshot. The destination must not exist. Copy it off the volume using `docker compose cp worker:/data/jobs-backup.db ./jobs-backup.db`. To restore, stop the worker and replace the database with a verified backup while preserving volume permissions. Test restoration before relying on backups. Heartbeat updates occur between jobs and at cycle boundaries; structured logs are available via `docker compose logs worker`.
