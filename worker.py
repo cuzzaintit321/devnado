@@ -108,6 +108,13 @@ def safe_checkout_path(root, name):
  except (ValueError,OSError,RuntimeError):
   return False
  return not p.is_symlink() and p.is_file() and all(not parent.is_symlink() for parent in p.parents if parent!=root and root in parent.parents)
+def required_check_state(checks, required):
+ for name in required:
+  matches=[c for c in checks if c.get('name')==name]
+  if not matches:return 'checks_missing'
+  if any(c.get('status')=='completed' and c.get('conclusion')!='success' for c in matches):return 'checks_failed'
+  if any(c.get('status')!='completed' for c in matches):return 'checks_pending'
+ return 'checks_passed'
 def proposal_check_state(full, sha):
  if not re.fullmatch(r'[a-f0-9]{40}',sha):raise ValueError('Invalid proposal SHA')
  checks=[]
@@ -116,6 +123,10 @@ def proposal_check_state(full, sha):
   checks.extend(batch)
   if len(batch)<100:break
  else:raise RuntimeError('Check pagination limit reached')
+ required={n.strip() for n in os.getenv('REQUIRED_CHECKS','').split(',') if n.strip()}
+ if required:
+  state=required_check_state(checks,required)
+  if state!='checks_passed':return state
  if not checks:return 'checks_missing'
  if any(c.get('status')=='completed' and c.get('conclusion') not in ('success','neutral','skipped') for c in checks):return 'checks_failed'
  if any(c.get('status')!='completed' for c in checks):return 'checks_pending'
