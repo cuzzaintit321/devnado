@@ -1,7 +1,11 @@
-import os,json,time,subprocess,tempfile,pathlib,sqlite3,urllib.request,datetime,re,uuid,base64
+import os,json,time,subprocess,tempfile,pathlib,sqlite3,urllib.request,datetime,re,uuid,base64,signal,threading,fcntl
 DB=os.getenv('DB','/data/jobs.db'); OWNER=os.environ['GITHUB_OWNER']; TOKEN=os.environ['GITHUB_TOKEN']; KEY=os.environ['OPENAI_API_KEY']; MODEL=os.environ['AI_MODEL']; REPOS=os.environ['REPOSITORIES'].split(','); INTERVAL=int(os.getenv('INTERVAL','3600'))
 MAX_DAILY_REQUESTS=int(os.getenv('MAX_DAILY_REQUESTS','10'))
 DRY_RUN=os.getenv('DRY_RUN','true').lower()!='false'
+STOP=threading.Event()
+def shutdown(signum,frame):
+ STOP.set()
+
 SECRET_PATTERNS=re.compile(r'-----BEGIN [A-Z ]*PRIVATE KEY-----|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}|AKIA[A-Z0-9]{16}')
 def safe_source(content):
  return not SECRET_PATTERNS.search(content)
@@ -73,11 +77,17 @@ def work(repo):
   pr=gh('/repos/'+full+'/pulls',{'title':'DevNado: '+summary,'head':branch,'base':base,'draft':True,'body':'AI-generated proposal. Diff whitespace and applicable Python syntax checked. Full tests and human review required before merge.'});log(repo,'draft_pr',pr['html_url'])
 if __name__=='__main__':
  if INTERVAL<300 or MAX_DAILY_REQUESTS<1 or not re.fullmatch(r'[A-Za-z0-9-]+',OWNER):raise SystemExit('Invalid configuration')
- while True:
+ signal.signal(signal.SIGTERM,shutdown)
+ signal.signal(signal.SIGINT,shutdown)
+ lock=open(DB+'.lock','a')
+ try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+ except BlockingIOError:raise SystemExit('Another worker owns this database')
+ while not STOP.is_set():
   for repo in REPOS:
+   if STOP.is_set():break
    repo=repo.strip()
    if not repo:continue
    try:work(repo)
    except Exception as e:log(repo,'error',type(e).__name__)
   pathlib.Path(DB).with_name('heartbeat').touch()
-  time.sleep(INTERVAL)
+  STOP.wait(INTERVAL)
