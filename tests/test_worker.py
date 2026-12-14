@@ -10,6 +10,10 @@ with patch.dict(os.environ, {
     import worker
 
 class BudgetTests(unittest.TestCase):
+    def test_stale_revision_guard(self):
+        with patch.object(worker,"gh",return_value={"object":{"sha":"new"}}):
+            self.assertFalse(worker.base_is_current("owner/repo","main","old"))
+            self.assertTrue(worker.base_is_current("owner/repo","main","new"))
     def test_api_rejects_unapproved_endpoints(self):
         with patch("worker.http.client.HTTPSConnection") as conn:
             for url in ("file:///etc/passwd","http://api.github.com","https://api.github.com.example.org","https://api.github.com@evil.example"):
