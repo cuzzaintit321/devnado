@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -10,6 +11,18 @@ with patch.dict(os.environ, {
     import worker
 
 class BudgetTests(unittest.TestCase):
+    def test_checkout_path_boundary(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            root = base / "repo"
+            root.mkdir()
+            (base / "outside.py").write_text("secret")
+            (root / "inside.py").write_text("pass")
+            (root / "link.py").symlink_to(base / "outside.py")
+            (root / "linked").symlink_to(base, target_is_directory=True)
+            self.assertTrue(worker.safe_checkout_path(root,"inside.py"))
+            for name in ("../outside.py","link.py","linked/outside.py","missing.py"):
+                self.assertFalse(worker.safe_checkout_path(root,name))
     def test_local_git_environment(self):
         env = worker.git_environment("/tmp/example")
         self.assertNotIn("OPENAI_API_KEY", env)
