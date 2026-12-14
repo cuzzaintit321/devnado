@@ -109,8 +109,11 @@ def safe_checkout_path(root, name):
   return False
  return not p.is_symlink() and p.is_file() and all(not parent.is_symlink() for parent in p.parents if parent!=root and root in parent.parents)
 def required_check_state(checks, required):
- for name in required:
-  matches=[c for c in checks if c.get('name')==name]
+ for name in sorted(required):
+  check_name,sep,app_id=name.rpartition('@')
+  if not sep:check_name=name
+  elif not app_id.isdigit() or not check_name:raise ValueError('Invalid required check provider')
+  matches=[c for c in checks if c.get('name')==check_name and (not sep or str((c.get('app') or {}).get('id'))==app_id)]
   if not matches:return 'checks_missing'
   if any(c.get('status')=='completed' and c.get('conclusion')!='success' for c in matches):return 'checks_failed'
   if any(c.get('status')!='completed' for c in matches):return 'checks_pending'
