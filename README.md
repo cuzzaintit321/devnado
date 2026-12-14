@@ -1,1 +1,6 @@
-# devnado
+# DevNado
+Experimental continuous GitHub maintenance worker. Explicit repository allowlist; one model request per eligible repository per cycle; draft pull requests only. No auto-merge. No repository code is executed locally. Python syntax and diff whitespace checks are not full tests. Configure trusted CI separately before merging. Repository contents are sent to the configured OpenAI API; review confidentiality and exclude sensitive repositories. Filename filtering is not a secret scanner. Use a fine-grained GitHub token scoped to selected repositories with contents and pull requests read/write. Configure API billing limits separately; ChatGPT subscriptions do not cover API usage.
+
+Copy `.env.example` to `.env`, fill credentials locally, chmod 600 .env, then `docker compose up -d --build`. Stop with `docker compose down`. Inspect persisted job records with `docker compose exec worker python -c "import sqlite3; print(sqlite3.connect('/data/jobs.db').execute('select * from jobs order by time desc limit 20').fetchall())"`.
+
+This MVP does not implement a dashboard, GitHub App authentication, full tests, security scanning, automatic discovery or production certification. Validate on a disposable repository first.
