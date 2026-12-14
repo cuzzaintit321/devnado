@@ -19,6 +19,19 @@ jobs:
       - name: Isolated container smoke test
         run: |
           docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges --memory 256m --pids-limit 32 --tmpfs /tmp:mode=1777 --tmpfs /data:uid=10001,gid=10001,mode=0700 -e GITHUB_OWNER=example -e GITHUB_TOKEN=mock -e OPENAI_API_KEY=mock -e AI_MODEL=mock -e REPOSITORIES=sandbox devnado:ci python -c "import os,worker; assert os.getuid()==10001; assert worker.DRY_RUN; worker.prune_history(); assert worker.reserve_request(); worker.mark_reviewed('sandbox','abc'); assert worker.reviewed('sandbox','abc')"
+      - name: Validate offline runner with passing and failing fixtures
+        run: |
+          docker tag devnado:ci devnado:validation
+          fixture=$(mktemp -d)
+          chmod 755 "$fixture"
+          mkdir "$fixture/tests"
+          printf 'import unittest\nclass Example(unittest.TestCase):\n def test_ok(self): self.assertTrue(True)\n' > "$fixture/tests/test_example.py"
+          sh validate.sh "$fixture"
+          printf 'import unittest\nclass Example(unittest.TestCase):\n def test_bad(self): self.assertTrue(False)\n' > "$fixture/tests/test_example.py"
+          if sh validate.sh "$fixture"; then exit 1; fi
+          rm "$fixture/tests/test_example.py"
+          if sh validate.sh "$fixture"; then exit 1; fi
+          rm -rf "$fixture"
   security:
     runs-on: ubuntu-latest
     timeout-minutes: 15
