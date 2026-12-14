@@ -11,6 +11,12 @@ with patch.dict(os.environ, {
     import worker
 
 class BudgetTests(unittest.TestCase):
+    def test_required_check_provider(self):
+        check={"name":"unit","status":"completed","conclusion":"success","app":{"id":123}}
+        self.assertEqual(worker.required_check_state([check],{"unit@123"}),"checks_passed")
+        self.assertEqual(worker.required_check_state([check],{"unit@456"}),"checks_missing")
+        with self.assertRaises(ValueError):
+            worker.required_check_state([check],{"unit@invalid"})
     def test_required_check_coverage(self):
         passed={"name":"unit","status":"completed","conclusion":"success"}
         self.assertEqual(worker.required_check_state([passed],{"unit","security"}),"checks_missing")
