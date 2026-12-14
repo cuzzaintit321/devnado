@@ -10,6 +10,12 @@ with patch.dict(os.environ, {
     import worker
 
 class BudgetTests(unittest.TestCase):
+    def test_api_rejects_unapproved_endpoints(self):
+        with patch("worker.http.client.HTTPSConnection") as conn:
+            for url in ("file:///etc/passwd","http://api.github.com","https://api.github.com.example.org","https://api.github.com@evil.example"):
+                with self.assertRaises(ValueError):
+                    worker.api(url,"test")
+            conn.assert_not_called()
     def test_discovery_filters(self):
         def item(name, **extra):
             return dict({"name":name,"owner":{"login":worker.OWNER},"private":False,"archived":False,"fork":False}, **extra)
