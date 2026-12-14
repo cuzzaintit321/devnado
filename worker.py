@@ -71,6 +71,13 @@ def git_environment(home, token=None):
  if token is not None:
   env.update(GIT_CONFIG_COUNT='3',GIT_CONFIG_KEY_2='http.https://github.com/.extraheader',GIT_CONFIG_VALUE_2='AUTHORIZATION: basic '+base64.b64encode(('x-access-token:'+token).encode()).decode())
  return env
+def safe_checkout_path(root, name):
+ p=root/name
+ try:
+  p.resolve(strict=True).relative_to(root.resolve(strict=True))
+ except (ValueError,OSError,RuntimeError):
+  return False
+ return not p.is_symlink() and p.is_file() and all(not parent.is_symlink() for parent in p.parents if parent!=root and root in parent.parents)
 def work(repo):
  if not re.fullmatch(r'[A-Za-z0-9_.-]+',repo) or repo in {'.','..'}:raise ValueError('Invalid repository')
  full=OWNER+'/'+repo; meta=gh('/repos/'+full); base=meta['default_branch']
@@ -86,12 +93,12 @@ def work(repo):
   env=git_environment(tmp,TOKEN)
   local_env=git_environment(tmp)
   run(['git','clone','--depth','1','--branch',base,'https://github.com/'+full+'.git',tmp],env=env)
-  revision=run(['git','rev-parse','HEAD'],tmp,env).strip()
+  revision=run(['git','rev-parse','HEAD'],tmp,local_env).strip()
   if reviewed(repo,revision):log(repo,'unchanged','Revision already reviewed');return
   root=pathlib.Path(tmp); files={}; total=0
   for name in run(['git','ls-files','-z'],tmp,local_env).split('\0'):
    p=root/name
-   if not name or p.is_symlink() or not p.is_file() or p.suffix not in {'.py','.js','.ts','.go','.rs','.md'} or any(x in name.lower() for x in ('secret','credential','password','token','vendor','node_modules','private','key')):continue
+   if not name or not safe_checkout_path(root,name) or p.suffix not in {'.py','.js','.ts','.go','.rs','.md'} or any(x in name.lower() for x in ('secret','credential','password','token','vendor','node_modules','private','key')):continue
    if p.stat().st_size>12000 or total+p.stat().st_size>60000:continue
    content=p.read_text(errors='replace')
    if not safe_source(content):log(repo,'source_excluded','Potential credential detected');continue
