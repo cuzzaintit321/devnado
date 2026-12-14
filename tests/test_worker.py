@@ -11,6 +11,14 @@ with patch.dict(os.environ, {
     import worker
 
 class BudgetTests(unittest.TestCase):
+    def test_remote_commit_reconciliation(self):
+        with patch.object(worker,"gh",return_value={"object":{"sha":"a"*40}}):
+            self.assertTrue(worker.remote_commit_matches("example/sandbox","devnado/test","a"*40))
+            self.assertFalse(worker.remote_commit_matches("example/sandbox","devnado/test","b"*40))
+            self.assertFalse(worker.remote_commit_matches("example/sandbox","devnado/test","invalid"))
+        with patch.object(worker,"gh",side_effect=TimeoutError):
+            with self.assertRaises(TimeoutError):
+                worker.remote_commit_matches("example/sandbox","devnado/test","a"*40)
     def test_proposal_recovery(self):
         pr={"head":{"ref":"devnado/test","repo":{"full_name":"example/sandbox"}},"html_url":"https://example.invalid/pr"}
         args=("example/sandbox","sandbox","devnado/test","main","fix")
