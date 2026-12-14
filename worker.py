@@ -221,8 +221,32 @@ def scheduled_repos():
 def mark_attempt(repo):
  with sqlite3.connect(DB) as c:
   c.execute('INSERT INTO schedule VALUES (?,?) ON CONFLICT(repo) DO UPDATE SET attempted=excluded.attempted',(repo,datetime.datetime.now(datetime.timezone.utc).isoformat()))
+def preflight():
+ if not KEY or not MODEL or not re.fullmatch(r'[A-Za-z0-9-]+',OWNER):raise ValueError('Invalid API configuration')
+ if not TOKEN and not APP_ID:raise ValueError('GitHub authentication required')
+ if APP_ID:
+  if not APP_ID.isdigit() or not INSTALLATION_ID.isdigit() or not APP_KEY:raise ValueError('Incomplete GitHub App configuration')
+  if not pathlib.Path(APP_KEY).is_file() or not os.access(APP_KEY,os.R_OK):raise ValueError('GitHub App key unreadable')
+ if INTERVAL<300 or MAX_DAILY_REQUESTS<1:raise ValueError('Invalid scheduling configuration')
+ with sqlite3.connect(DB) as c:
+  if c.execute('PRAGMA quick_check').fetchone()[0]!='ok':raise ValueError('Database integrity check failed')
+def live_preflight():
+ preflight()
+ if APP_ID:gh('/installation/repositories?per_page=1')
+ else:gh('/user')
+ for repo in REPOS:
+  repo=repo.strip()
+  if not repo:continue
+  if not re.fullmatch(r'[A-Za-z0-9_.-]+',repo) or repo in {'.','..'}:raise ValueError('Invalid repository')
+  gh('/repos/'+OWNER+'/'+repo)
+ api('https://api.openai.com/v1/models/'+urllib.parse.quote(MODEL,safe=''),KEY)
+ print('Preflight passed: database, GitHub read access, OpenAI model access',flush=True)
 if __name__=='__main__':
- if not TOKEN and not APP_ID:raise SystemExit('GitHub authentication required')
+ if '--preflight' in __import__('sys').argv:
+  try:live_preflight()
+  except Exception as e:raise SystemExit('Preflight failed: '+type(e).__name__) from None
+  raise SystemExit(0)
+ preflight()
  if INTERVAL<300 or MAX_DAILY_REQUESTS<1 or not re.fullmatch(r'[A-Za-z0-9-]+',OWNER):raise SystemExit('Invalid configuration')
  signal.signal(signal.SIGTERM,shutdown)
  signal.signal(signal.SIGINT,shutdown)
