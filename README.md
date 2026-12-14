@@ -1,3 +1,5 @@
+![DevNado](assets/cover.png)
+
 # DevNado
 Experimental continuous GitHub maintenance worker. Explicit repository allowlist; one model request per eligible repository per cycle; draft pull requests only. No auto-merge. No repository code is executed locally. Python syntax and diff whitespace checks are not full tests. Configure trusted CI separately before merging. Repository contents are sent to the configured OpenAI API; review confidentiality and exclude sensitive repositories. Filename filtering is not a secret scanner. Use a fine-grained GitHub token scoped to selected repositories with contents and pull requests read/write. Configure API billing limits separately; ChatGPT subscriptions do not cover API usage.
 
