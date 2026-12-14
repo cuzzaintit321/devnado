@@ -26,6 +26,7 @@ def api(url,token,data=None):
 def gh(path,data=None):return api('https://api.github.com'+path,TOKEN,data)
 def run(args,cwd=None,env=None):return subprocess.check_output(args,cwd=cwd,env=env,stderr=subprocess.STDOUT,text=True,timeout=300)
 def log(repo,status,detail):
+ print(json.dumps({'repo':repo,'status':status,'detail':detail}),flush=True)
  with sqlite3.connect(DB) as c:
   c.execute('CREATE TABLE IF NOT EXISTS jobs (time TEXT, repo TEXT, status TEXT, detail TEXT)');c.execute('INSERT INTO jobs VALUES (?,?,?,?)',(datetime.datetime.now(datetime.timezone.utc).isoformat(),repo,status,detail))
 def work(repo):
@@ -76,6 +77,7 @@ def work(repo):
   import ast
   for e in edits:
    if e['path'].endswith('.py'):ast.parse((root/e['path']).read_text())
+  if STOP.is_set():return
   if DRY_RUN:log(repo,'dry_run','Proposal passed local checks; no remote changes');return
   branch='devnado/'+datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%d%H%M%S')+'-'+uuid.uuid4().hex[:8]
   run(['git','checkout','-b',branch],tmp);run(['git','add','--']+list({e['path'] for e in edits}),tmp)
@@ -90,11 +92,13 @@ if __name__=='__main__':
  try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
  except BlockingIOError:raise SystemExit('Another worker owns this database')
  while not STOP.is_set():
+  pathlib.Path(DB).with_name('heartbeat').touch()
   for repo in REPOS:
    if STOP.is_set():break
    repo=repo.strip()
    if not repo:continue
    try:work(repo)
    except Exception as e:log(repo,'error',type(e).__name__)
+   pathlib.Path(DB).with_name('heartbeat').touch()
   pathlib.Path(DB).with_name('heartbeat').touch()
   STOP.wait(INTERVAL)
