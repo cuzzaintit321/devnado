@@ -6,3 +6,7 @@ Experimental continuous GitHub maintenance worker. Explicit repository allowlist
 Copy `.env.example` to `.env`, fill credentials locally, chmod 600 .env, then `docker compose up -d --build`. Stop with `docker compose down`. Inspect persisted job records with `docker compose exec worker python -c "import sqlite3; print(sqlite3.connect('/data/jobs.db').execute('select * from jobs order by time desc limit 20').fetchall())"`.
 
 This MVP does not implement a dashboard, GitHub App authentication, full tests, security scanning, automatic discovery or production certification. Validate on a disposable repository first.
+
+## Operational limits
+
+`MAX_DAILY_REQUESTS` defaults to 10 across all repositories per UTC day, persisted in SQLite. Failed model attempts consume a reservation. This is a request cap, not a dollar budget. `INTERVAL` must be at least 300 seconds. Use one worker replica and a dedicated disposable repository for initial validation.
