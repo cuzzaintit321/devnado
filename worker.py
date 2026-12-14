@@ -94,6 +94,15 @@ def work(repo):
   run(['git','-c','user.name=DevNado','-c','user.email=devnado@users.noreply.github.com','commit','-m','DevNado: '+summary],tmp)
   run(['git','push','origin',branch],tmp,env)
   pr=gh('/repos/'+full+'/pulls',{'title':'DevNado: '+summary,'head':branch,'base':base,'draft':True,'body':'AI-generated proposal. Diff whitespace and applicable Python syntax checked. Full tests and human review required before merge.'});mark_reviewed(repo,revision);log(repo,'draft_pr',pr['html_url'])
+def scheduled_repos():
+ repos=list(dict.fromkeys(r.strip() for r in REPOS if r.strip()))
+ with sqlite3.connect(DB) as c:
+  c.execute('CREATE TABLE IF NOT EXISTS schedule (repo TEXT PRIMARY KEY, attempted TEXT NOT NULL)')
+  last=dict(c.execute('SELECT repo,attempted FROM schedule'))
+ return sorted(repos,key=lambda repo:last.get(repo,''))
+def mark_attempt(repo):
+ with sqlite3.connect(DB) as c:
+  c.execute('INSERT INTO schedule VALUES (?,?) ON CONFLICT(repo) DO UPDATE SET attempted=excluded.attempted',(repo,datetime.datetime.now(datetime.timezone.utc).isoformat()))
 if __name__=='__main__':
  if INTERVAL<300 or MAX_DAILY_REQUESTS<1 or not re.fullmatch(r'[A-Za-z0-9-]+',OWNER):raise SystemExit('Invalid configuration')
  signal.signal(signal.SIGTERM,shutdown)
@@ -103,10 +112,11 @@ if __name__=='__main__':
  except BlockingIOError:raise SystemExit('Another worker owns this database')
  while not STOP.is_set():
   pathlib.Path(DB).with_name('heartbeat').touch()
-  for repo in REPOS:
+  for repo in scheduled_repos():
    if STOP.is_set():break
    repo=repo.strip()
    if not repo:continue
+   mark_attempt(repo)
    try:work(repo)
    except Exception as e:log(repo,'error',type(e).__name__)
    pathlib.Path(DB).with_name('heartbeat').touch()
