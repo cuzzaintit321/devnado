@@ -74,3 +74,5 @@ The worker excludes common CI, deployment, infrastructure and script directories
 ## Single-repository deployment acceptance
 
 Stop the scheduled worker first (`docker compose stop worker`). With a disposable repository in `REPOSITORIES`, run `docker compose run --rm worker python worker.py --once REPOSITORY` (replace REPOSITORY with its short name). This uses the configured dry-run policy, API preflight, request budget and exclusive database lock. Inspect `docker compose run --rm worker python status.py` for the actual outcome; exit zero alone does not establish that a proposal was created. For write acceptance, explicitly configure `DRY_RUN=false` on the disposable repository and verify a real draft pull request and its independent CI. Resume the scheduler with `docker compose up -d` only after acceptance.
+
+The single-run command prints its recorded outcome and exits nonzero for incomplete or blocked attempts. A successful exit can also mean no changes were needed; only `draft_pr` confirms a newly created or reconciled proposal, which must still be checked on GitHub.
