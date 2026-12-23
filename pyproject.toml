@@ -1,0 +1,15 @@
+[project]
+name = "devnado"
+version = "1.0.0"
+description = "Self-hosted, AI-powered continuous GitHub maintenance worker with draft-PR safety controls."
+readme = "README.md"
+requires-python = ">=3.12"
+license = { file = "LICENSE" }
+dependencies = []
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "BLE", "FURB"]
