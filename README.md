@@ -11,6 +11,19 @@ Self-hosted, AI-powered continuous GitHub maintenance worker. Uses an explicit r
 > - **Confidentiality:** Selected source files are sent to the configured OpenAI API (`api.openai.com`). Review data-handling requirements and exclude sensitive repositories. Credential pattern filtering is defense-in-depth, not a comprehensive secret scanner.
 > - **Credentials & Billing:** Use a fine-grained GitHub token (scoped only to selected repositories with `Contents` and `Pull requests` read/write) or a scoped GitHub App installation. Configure OpenAI API billing caps separately; ChatGPT subscriptions do not cover API usage.
 
+## Engineering overview
+
+A constrained maintenance pipeline: select a repository and revision, request a bounded proposal, validate its diff, and optionally open a draft PR. Persistent scheduling and budget controls are separate from independent target-repository CI, preserving the distinction between proposal validation and deployment approval.
+
+**Source map**
+
+- [`worker.py`](worker.py) — Maintenance orchestration.
+- [`dashboard.py`](dashboard.py) — Read-only operations UI.
+- [`backup.py`](backup.py) — State backup.
+- [`validate.sh`](validate.sh) — Isolated validation runner.
+- [`docs`](docs) — Architecture and operating guidance.
+- [`tests`](tests) — Regression suite.
+
 ## Features
 
 - **Safety-First Maintenance Loop (`worker.py`)**: `DRY_RUN=true` default, private-repository opt-in (`ALLOW_PRIVATE_SOURCE=false`), protected CI/deployment/credential path exclusion, 200-line/3-file patch caps, stale base revision guard, and ambiguous Git push / PR recovery reconciliation.
